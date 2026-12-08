@@ -34,25 +34,50 @@ def _date(text):
     return None
 
 
+def _total_col(cols):
+    return next((c for c in cols if "TOTAL" in c), None)
+
+
 def parse(html_text):
-    """Return (headers, [(date, {ticker: musd})]) from Farside's page."""
+    """Return (columns, [(date, {ticker: musd, "TOTAL": musd})]) from Farside's page.
+
+    Copes with a header row that has no date cell, and with a table that has no Total
+    column (the total is then added up from the funds)."""
     soup = BeautifulSoup(html_text, "html.parser")
+    seen_tables = []
     for table in soup.find_all("table"):
         rows = [[c.get_text(" ", strip=True) for c in tr.find_all(["th", "td"])] for tr in table.find_all("tr")]
         header = next((r for r in rows if "IBIT" in [x.upper() for x in r]), None)
         if not header:
             continue
-        cols = [x.upper() for x in header]
+        cols = [x.upper().strip() for x in header]
+        seen_tables.append(cols)
+        tcol = _total_col(cols)
         data = []
         for r in rows:
-            if len(r) != len(cols) or not r[0] or r[0].lower().startswith(SKIP_ROWS):
+            if not r or r[0].lower().startswith(SKIP_ROWS):
                 continue
             d = _date(r[0])
             if not d:
                 continue
-            data.append((d, {cols[i]: _num(r[i]) for i in range(1, len(cols))}))
+            values = r[1:]
+            if len(values) == len(cols) - 1:
+                names = cols[1:]
+            elif len(values) == len(cols):  # header row had no date cell
+                names = cols
+            else:
+                continue
+            row = {n: _num(v) for n, v in zip(names, values) if n}
+            if tcol and tcol != "TOTAL":
+                row["TOTAL"] = row.pop(tcol, None)
+            if not tcol:
+                funds = [v for k, v in row.items() if v is not None]
+                row["TOTAL"] = sum(funds) if len(funds) >= len(row) * 0.8 else None
+            data.append((d, row))
         if data:
             return cols, data
+    if seen_tables:
+        raise RuntimeError(f"Farside table found but no dated rows matched its columns {seen_tables[0][:14]}")
     raise RuntimeError("ETF flow table not found on the Farside page (layout may have changed)")
 
 
@@ -63,12 +88,16 @@ def check(cfg, http, state, price_usd=None):
     cols, data = parse(page)
     complete = [(d, v) for d, v in data if v.get("TOTAL") is not None]
     if not complete:
-        return []
+        last_d, last_v = max(data, key=lambda x: x[0])
+        raise RuntimeError(
+            f"Farside table has {len(data)} dated rows but none with a total. "
+            f"Columns: {', '.join(c for c in cols if c)[:160]}. Latest row {last_d}: {dict(list(last_v.items())[:6])}"
+        )
     complete.sort(key=lambda x: x[0])
     latest_date, vals = complete[-1]
     missing = [t for t in cfg.etf_tickers if vals.get(t) is None]
     if missing and (datetime.utcnow().date() - latest_date).days < 2:
-        log.info("Waiting for %s to report for %s", ", ".join(missing), latest_date)
+        log.info("ETF: waiting for %s to report for %s", ", ".join(missing), latest_date)
         complete = complete[:-1]
         if not complete:
             return []
@@ -79,7 +108,9 @@ def check(cfg, http, state, price_usd=None):
     state.set("etf_bootstrapped", True)
     key = f"etf:{latest_date.isoformat()}"
     if state.is_seen(key):
+        log.info("ETF: latest finished day %s already alerted", latest_date)
         return []
+    log.info("ETF: new day %s, net %+.1fM", latest_date, vals["TOTAL"])
     total = vals["TOTAL"] * 1e6
     conv = (lambda m: f" (~{btc(abs(m) * 1e6 / price_usd)} BTC)") if price_usd else (lambda m: "")
     direction = "inflow" if total >= 0 else "outflow"
