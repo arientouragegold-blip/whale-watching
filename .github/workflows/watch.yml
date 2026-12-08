@@ -1,0 +1,62 @@
+name: BTC Flow Watch
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+    inputs:
+      send_test:
+        description: "Only send a sample alert to check Telegram works"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: btc-flow-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Check sources and send alerts
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+          COINGECKO_DEMO_KEY: ${{ secrets.COINGECKO_DEMO_KEY }}
+          MIN_TX_BTC: ${{ vars.MIN_TX_BTC }}
+          MIN_EXCHANGE_FLOW_BTC: ${{ vars.MIN_EXCHANGE_FLOW_BTC }}
+          DORMANT_YEARS: ${{ vars.DORMANT_YEARS }}
+          DORMANT_MIN_BTC: ${{ vars.DORMANT_MIN_BTC }}
+          MIN_TREASURY_CHANGE_BTC: ${{ vars.MIN_TREASURY_CHANGE_BTC }}
+          TIMEZONE: ${{ vars.TIMEZONE }}
+        run: |
+          if [ "${{ inputs.send_test }}" = "true" ]; then
+            python -m watcher test
+          else
+            python -m watcher run
+          fi
+
+      - name: Save state so alerts are never repeated
+        if: always()
+        run: |
+          git config user.name "btc-flow-watch-bot"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -f data/state.db || exit 0
+          git diff --cached --quiet && exit 0
+          git commit -m "Update watcher state [skip ci]"
+          git pull --rebase -X theirs || true
+          git push
