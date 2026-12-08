@@ -1,0 +1,11 @@
+{
+  "_note": "Known wallets. kind = exchange | government | company | fund | other. Only 'exchange' drives inflow/outflow alerts. Balances checked live on 8 Dec 2026. Add more from Arkham (intel.arkm.com): copy the address, then add a line in the same format.",
+  "_todo": "Coinbase (including Coinbase Institutional / Prime) is NOT listed yet: it spreads coins over many changing addresses. Add current ones from Arkham's Coinbase entity page.",
+  "3M219KR5vEneNb47ewrPfWyb5jQ2DjxRP6": {"name": "Binance", "kind": "exchange"},
+  "bc1qgdjqv0av3q56jvd82tkdjpy7gdp9ut8tlqmgrpmv24sq90ecnvqqjwvw97": {"name": "Bitfinex", "kind": "exchange"},
+  "bc1ql49ydapnjafl5t2cp9zqpjwe6pdgmxy98859v2": {"name": "Robinhood", "kind": "exchange"},
+  "bc1qjasf9z3h7w3jspkhtgatgpyvvzgpa2wwd2lr0eh5tx44reyn2k7sfc27a4": {"name": "Tether reserve", "kind": "company"},
+  "bc1qazcm763858nkj2dj986etajv6wquslv8uxwczt": {"name": "US Government (Bitfinex hack seizure)", "kind": "government"},
+  "bc1qa5wkgaew2dkv56kfvj49j0av5nml45x9ek9hz6": {"name": "US Government (Silk Road seizure)", "kind": "government"},
+  "1FeexV6bAHb8ybZjqQMjJrcCrHGW9sb6uF": {"name": "Mt Gox 2011 hack wallet", "kind": "other"}
+}
